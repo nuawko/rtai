@@ -76,6 +76,19 @@ public class Rounds {
             return;
         }
         busy = true;
+        int mySession = session;
+        AiClient.isSafe(request, false).whenComplete((safe, err) -> server.execute(() -> {
+            if (mySession != session) return;
+            if (!safe) {
+                say(server, "§c[AI] Запрос отклонён: защита от инъекций промпта сочла его опасным. §7Напиши просто, что добавить в мир.");
+                busy = false;
+                return;
+            }
+            run(server, author, request, mySession);
+        }));
+    }
+
+    private static void run(MinecraftServer server, String author, String request, int mySession) {
         say(server, "§d[AI] " + author + ": §f" + request);
         say(server, "§7[AI] Придумываю и программирую...");
         List<JsonObject> chat = new ArrayList<>();
@@ -83,7 +96,7 @@ public class Rounds {
         chat.add(AiClient.message("user", "Already existing content:\n" + Scripts.describe()
                 + "\nOnline players: " + server.getPlayerList().getPlayers().stream().map(p -> p.getGameProfile().getName()).toList()
                 + "\nRequest from player " + author + ": " + request));
-        attempt(server, chat, 0, session);
+        attempt(server, chat, 0, mySession);
     }
 
     private static void attempt(MinecraftServer server, List<JsonObject> chat, int n, int mySession) {

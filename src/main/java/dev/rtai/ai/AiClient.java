@@ -40,6 +40,28 @@ public class AiClient {
         return String.valueOf(t.getMessage());
     }
 
+    /**
+     * Checks a player prompt for prompt injection using the guard model (llama-prompt-guard-2 on Groq).
+     * llama-prompt-guard only accepts a single user message and answers "safe" or "unsafe".
+     * Completes with true when the prompt is safe.
+     * If the guard endpoint fails the request is allowed through (fail-open) so the game never stalls; set failClosed=true to block instead.
+     */
+    public static CompletableFuture<Boolean> isSafe(String prompt, boolean failClosed) {
+        if (!Config.GUARD_ENABLED.get()) return CompletableFuture.completedFuture(true);
+        List<JsonObject> msgs = List.of(message("user", prompt));
+        return send(Config.GUARD_URL.get(), Config.guardKey(), Config.GUARD_MODEL.get(), msgs)
+                .thenApply(a -> {
+                    String v = a.strip().toLowerCase(Locale.ROOT);
+                    LogUtils.getLogger().info("Prompt guard verdict: {}", v);
+                    return !v.contains("unsafe");
+                })
+                .exceptionally(err -> {
+                    LogUtils.getLogger().warn("Prompt guard request failed ({}), {}", reason(err),
+                            failClosed ? "blocking the prompt" : "allowing the prompt anyway");
+                    return !failClosed;
+                });
+    }
+
     private static CompletableFuture<String> send(String baseUrl, String key, String model, List<JsonObject> messages) {
         JsonObject body = new JsonObject();
         body.addProperty("model", model);
