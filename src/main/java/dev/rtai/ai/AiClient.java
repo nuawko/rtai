@@ -40,6 +40,42 @@ public class AiClient {
         return String.valueOf(t.getMessage());
     }
 
+    private static final Pattern SAFE_WORD = Pattern.compile("\\b(safe|unsafe)\\b");
+
+    /**
+     * Checks a player prompt for prompt injection using the guard model (llama-prompt-guard-2 on Groq).
+     * llama-prompt-guard is a classification model: it only accepts a single user message and its raw output is
+     * just one token — either "safe" or "unsafe" (a float logprob value only appears if logprobs are requested,
+     * which we don't do here). So we parse the returned text word.
+     * Completes with true when the prompt is safe.
+     * If the guard endpoint fails the request is allowed through (fail-open) so the game never stalls; set failClosed=true to block instead.
+     */
+    public static CompletableFuture<Boolean> isSafe(String prompt, boolean failClosed) {
+        if (!Config.GUARD_ENABLED.get()) return CompletableFuture.completedFuture(true);
+        List<JsonObject> msgs = List.of(message("user", prompt));
+        return send(Config.GUARD_URL.get(), Config.guardKey(), Config.GUARD_MODEL.get(), msgs)
+                .thenApply(a -> {
+                    // Model output should be exactly "safe" or "unsafe"; find the last such word to be robust
+                    // against any extra tokens some endpoints may append.
+                    Matcher m = SAFE_WORD.matcher(a.strip().toLowerCase(Locale.ROOT));
+                    String word = null;
+                    while (m.find()) word = m.group(1);
+                    if (word == null) {
+                        LogUtils.getLogger().warn("Prompt guard returned unrecognized answer '{}', {}", a.strip(),
+                                failClosed ? "blocking the prompt" : "allowing the prompt anyway");
+                        return !failClosed;
+                    }
+                    boolean safe = word.equals("safe");
+                    LogUtils.getLogger().info("Prompt guard verdict: {}", word);
+                    return safe;
+                })
+                .exceptionally(err -> {
+                    LogUtils.getLogger().warn("Prompt guard request failed ({}), {}", reason(err),
+                            failClosed ? "blocking the prompt" : "allowing the prompt anyway");
+                    return !failClosed;
+                });
+    }
+
     private static CompletableFuture<String> send(String baseUrl, String key, String model, List<JsonObject> messages) {
         JsonObject body = new JsonObject();
         body.addProperty("model", model);

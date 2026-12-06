@@ -24,6 +24,14 @@ public class Config {
             .define("fallbackApiKey", "");
     public static final ModConfigSpec.ConfigValue<String> FALLBACK_MODEL = B.comment("Fallback model name (empty = same as main)")
             .define("fallbackModel", "");
+    public static final ModConfigSpec.BooleanValue GUARD_ENABLED = B.comment("Check every player prompt for prompt injection with a guard model before sending it to the main AI")
+            .define("guardEnabled", true);
+    public static final ModConfigSpec.ConfigValue<String> GUARD_URL = B.comment("Guard endpoint (OpenAI-compatible). Groq works well: https://api.groq.com/openai/v1")
+            .define("guardBaseUrl", "https://api.groq.com/openai/v1");
+    public static final ModConfigSpec.ConfigValue<String> GUARD_KEY = B.comment("Guard API key. Env var RTAI_GUARD_API_KEY overrides it. Empty = use apiKey.")
+            .define("guardApiKey", "");
+    public static final ModConfigSpec.ConfigValue<String> GUARD_MODEL = B.comment("Guard model used for the injection check")
+            .define("guardModel", "meta-llama/llama-prompt-guard-2-86m");
     public static final ModConfigSpec SPEC = B.build();
 
     public static String fallbackKey() {
@@ -34,5 +42,12 @@ public class Config {
     public static String apiKey() {
         String env = System.getenv("RTAI_API_KEY");
         return env != null && !env.isBlank() ? env : API_KEY.get();
+    }
+
+    public static String guardKey() {
+        String env = System.getenv("RTAI_GUARD_API_KEY");
+        if (env != null && !env.isBlank()) return env;
+        String k = GUARD_KEY.get();
+        return k == null || k.isBlank() ? apiKey() : k;
     }
 }
