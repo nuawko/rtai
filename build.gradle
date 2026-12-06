@@ -1,0 +1,26 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.78'
+}
+version = '0.3.1'
+group = 'dev.rtai'
+base { archivesName = 'rtai-neoforge-1.21.1' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+repositories { mavenCentral() }
+
+neoForge {
+    version = '21.1.90'
+    runs {
+        client { client() }
+        server { server(); programArgument '--nogui' }
+    }
+    mods { rtai { sourceSet sourceSets.main } }
+}
+
+dependencies {
+    jarJar(implementation('org.mozilla:rhino')) {
+        version { strictly '[1.7.15,1.8)'; prefer '1.7.15' }
+    }
+    additionalRuntimeClasspath 'org.mozilla:rhino:1.7.15'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
